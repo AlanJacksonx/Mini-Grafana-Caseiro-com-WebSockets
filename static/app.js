@@ -1,9 +1,12 @@
 (() => {
   "use strict";
 
+  const THEME_STORAGE_KEY = "mini_grafana_theme";
+
   const state = {
     windowMinutes: 15,
     paused: false,
+    theme: "dark",
     ws: null,
     reconnectTimer: null,
     thresholds: {
@@ -23,7 +26,11 @@
     metaUptime: document.getElementById("metaUptime"),
 
     wsBadge: document.getElementById("wsBadge"),
+    wsSymbol: document.getElementById("wsSymbol"),
     wsBadgeText: document.getElementById("wsBadgeText"),
+
+    btnTheme: document.getElementById("btnTheme"),
+    themeLabel: document.getElementById("themeLabel"),
     btnPause: document.getElementById("btnPause"),
     pauseIcon: document.getElementById("pauseIcon"),
     pauseLabel: document.getElementById("pauseLabel"),
@@ -40,16 +47,19 @@
     kpiCpuFreq: document.getElementById("kpiCpuFreq"),
     kpiCpuThreshold: document.getElementById("kpiCpuThreshold"),
     barCpu: document.getElementById("barCpu"),
+    trackCpu: document.getElementById("trackCpu"),
 
     kpiRamValue: document.getElementById("kpiRamValue"),
     kpiSwap: document.getElementById("kpiSwap"),
     kpiRamGb: document.getElementById("kpiRamGb"),
     barRam: document.getElementById("barRam"),
+    trackRam: document.getElementById("trackRam"),
 
     kpiDiskValue: document.getElementById("kpiDiskValue"),
     kpiDiskIo: document.getElementById("kpiDiskIo"),
     kpiDiskGb: document.getElementById("kpiDiskGb"),
     barDisk: document.getElementById("barDisk"),
+    trackDisk: document.getElementById("trackDisk"),
 
     kpiPingCf: document.getElementById("kpiPingCf"),
     kpiPingGoogle: document.getElementById("kpiPingGoogle"),
@@ -111,80 +121,122 @@
     return Math.max(60, state.windowMinutes * 60);
   }
 
-  // Chart.js base options
-  const commonLineOptions = (yMax = undefined, unit = "") => ({
-    responsive: true,
-    maintainAspectRatio: false,
-    animation: false,
-    interaction: {
-      mode: "index",
-      intersect: false,
+  function getChartColors() {
+    const isHighContrast = state.theme === "high-contrast";
+    return {
+      grid: isHighContrast ? "rgba(255, 255, 255, 0.25)" : "rgba(46, 51, 61, 0.55)",
+      ticks: isHighContrast ? "#ffffff" : "#98a2b3",
+      crosshair: isHighContrast ? "rgba(255, 230, 0, 0.85)" : "rgba(188, 196, 208, 0.45)",
+      tooltipBg: isHighContrast ? "#000000" : "#14161a",
+      tooltipBorder: isHighContrast ? "#ffffff" : "#474f5e",
+      tooltipTitle: "#ffffff",
+      tooltipBody: isHighContrast ? "#ffffff" : "#dce1ea",
+    };
+  }
+
+  // Vertical Hover Crosshair Plugin for Line Charts
+  const verticalHoverLinePlugin = {
+    id: "verticalHoverLine",
+    afterDatasetsDraw(chart) {
+      const { ctx, tooltip, chartArea } = chart;
+      if (!tooltip || !tooltip._active || tooltip._active.length === 0) return;
+      const x = tooltip._active[0].element.x;
+      if (x < chartArea.left || x > chartArea.right) return;
+
+      const colors = getChartColors();
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(x, chartArea.top);
+      ctx.lineTo(x, chartArea.bottom);
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = colors.crosshair;
+      ctx.stroke();
+      ctx.restore();
     },
-    plugins: {
-      legend: { display: false },
-      tooltip: {
-        backgroundColor: "#14161a",
-        borderColor: "#3c424d",
-        borderWidth: 1,
-        titleColor: "#e6e9ef",
-        bodyColor: "#c8ced8",
-        callbacks: {
-          label: (ctx) => {
-            const val = ctx.parsed.y;
-            if (val === null || val === undefined) {
-              return `${ctx.dataset.label}: timeout`;
-            }
-            return `${ctx.dataset.label}: ${val}${unit}`;
+  };
+
+  // Chart.js base options
+  const commonLineOptions = (yMax = undefined, unit = "") => {
+    const colors = getChartColors();
+    return {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      interaction: {
+        mode: "index",
+        intersect: false,
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          enabled: true,
+          backgroundColor: colors.tooltipBg,
+          borderColor: colors.tooltipBorder,
+          borderWidth: 1,
+          titleColor: colors.tooltipTitle,
+          bodyColor: colors.tooltipBody,
+          padding: 9,
+          displayColors: true,
+          callbacks: {
+            label: (ctx) => {
+              const val = ctx.parsed.y;
+              if (val === null || val === undefined) {
+                return ` ${ctx.dataset.label}: ✕ timeout`;
+              }
+              return ` ${ctx.dataset.label}: ${val}${unit}`;
+            },
           },
         },
       },
-    },
-    scales: {
-      x: {
-        grid: { color: "rgba(42, 46, 54, 0.45)" },
-        ticks: {
-          color: "#7f8794",
-          maxTicksLimit: 7,
-          maxRotation: 0,
-          font: { size: 10 },
+      scales: {
+        x: {
+          grid: { color: colors.grid },
+          ticks: {
+            color: colors.ticks,
+            maxTicksLimit: 7,
+            maxRotation: 0,
+            font: { size: 10.5 },
+          },
+        },
+        y: {
+          beginAtZero: true,
+          suggestedMax: yMax,
+          max: yMax === 100 ? 100 : undefined,
+          grid: { color: colors.grid },
+          ticks: {
+            color: colors.ticks,
+            font: { size: 10.5 },
+            callback: (v) => `${v}${unit}`,
+          },
         },
       },
-      y: {
-        beginAtZero: true,
-        suggestedMax: yMax,
-        max: yMax === 100 ? 100 : undefined,
-        grid: { color: "rgba(42, 46, 54, 0.45)" },
-        ticks: {
-          color: "#7f8794",
-          font: { size: 10 },
-          callback: (v) => `${v}${unit}`,
-        },
+      elements: {
+        point: { radius: 0, hoverRadius: 4, hitRadius: 10 },
+        line: { tension: 0.25, borderWidth: 2 },
       },
-    },
-    elements: {
-      point: { radius: 0, hitRadius: 8 },
-      line: { tension: 0.25, borderWidth: 2 },
-    },
-  });
+    };
+  };
 
   // Initialize 4 Line Charts + 1 Per-Core Bar Chart
   const chartCpuRam = new Chart(document.getElementById("chartCpuRam"), {
     type: "line",
+    plugins: [verticalHoverLinePlugin],
     data: {
       labels: [],
       datasets: [
         {
           label: "CPU",
           data: [],
-          borderColor: "#5794f2",
-          backgroundColor: "rgba(87, 148, 242, 0.14)",
+          borderColor: "#639cf5",
+          backgroundColor: "rgba(99, 156, 245, 0.14)",
           fill: true,
         },
         {
           label: "RAM",
           data: [],
-          borderColor: "#b877d9",
-          backgroundColor: "rgba(184, 119, 217, 0.12)",
+          borderColor: "#c588e6",
+          backgroundColor: "rgba(197, 136, 230, 0.12)",
           fill: true,
         },
       ],
@@ -194,14 +246,15 @@
 
   const chartNetwork = new Chart(document.getElementById("chartNetwork"), {
     type: "line",
+    plugins: [verticalHoverLinePlugin],
     data: {
       labels: [],
       datasets: [
         {
           label: "RX",
           data: [],
-          borderColor: "#73bf69",
-          backgroundColor: "rgba(115, 191, 105, 0.14)",
+          borderColor: "#79cc6f",
+          backgroundColor: "rgba(121, 204, 111, 0.14)",
           fill: true,
         },
         {
@@ -218,22 +271,23 @@
 
   const chartPing = new Chart(document.getElementById("chartPing"), {
     type: "line",
+    plugins: [verticalHoverLinePlugin],
     data: {
       labels: [],
       datasets: [
         {
           label: "1.1.1.1 (CF)",
           data: [],
-          borderColor: "#56c7e6",
-          backgroundColor: "rgba(86, 199, 230, 0.1)",
+          borderColor: "#5fd0f0",
+          backgroundColor: "rgba(95, 208, 240, 0.1)",
           spanGaps: false,
           fill: false,
         },
         {
           label: "8.8.8.8 (Google)",
           data: [],
-          borderColor: "#fade2a",
-          backgroundColor: "rgba(250, 222, 42, 0.1)",
+          borderColor: "#fce344",
+          backgroundColor: "rgba(252, 227, 68, 0.1)",
           spanGaps: false,
           fill: false,
         },
@@ -244,21 +298,22 @@
 
   const chartDiskIo = new Chart(document.getElementById("chartDiskIo"), {
     type: "line",
+    plugins: [verticalHoverLinePlugin],
     data: {
       labels: [],
       datasets: [
         {
           label: "Leitura",
           data: [],
-          borderColor: "#37c8ab",
-          backgroundColor: "rgba(55, 200, 171, 0.14)",
+          borderColor: "#42d4b8",
+          backgroundColor: "rgba(66, 212, 184, 0.14)",
           fill: true,
         },
         {
           label: "Escrita",
           data: [],
-          borderColor: "#f2495c",
-          backgroundColor: "rgba(242, 73, 92, 0.12)",
+          borderColor: "#ff5c6c",
+          backgroundColor: "rgba(255, 92, 108, 0.12)",
           fill: true,
         },
       ],
@@ -288,31 +343,73 @@
         legend: { display: false },
         tooltip: {
           backgroundColor: "#14161a",
-          borderColor: "#3c424d",
+          borderColor: "#474f5e",
           borderWidth: 1,
           callbacks: {
-            label: (ctx) => `Carga: ${ctx.parsed.y}%`,
+            label: (ctx) => ` Carga: ${ctx.parsed.y}%`,
           },
         },
       },
       scales: {
         x: {
           grid: { display: false },
-          ticks: { color: "#9fa7b3", font: { size: 10 } },
+          ticks: { color: "#bcc4d0", font: { size: 10.5 } },
         },
         y: {
           beginAtZero: true,
           max: 100,
-          grid: { color: "rgba(42, 46, 54, 0.45)" },
+          grid: { color: "rgba(46, 51, 61, 0.55)" },
           ticks: {
-            color: "#7f8794",
-            font: { size: 10 },
+            color: "#98a2b3",
+            font: { size: 10.5 },
             callback: (v) => `${v}%`,
           },
         },
       },
     },
   });
+
+  const allCharts = [chartCpuRam, chartNetwork, chartPing, chartDiskIo, chartCores];
+
+  function refreshChartThemes() {
+    const colors = getChartColors();
+    allCharts.forEach((chart) => {
+      if (chart.options.scales.x) {
+        if (chart.options.scales.x.grid && chart.options.scales.x.grid.display !== false) {
+          chart.options.scales.x.grid.color = colors.grid;
+        }
+        chart.options.scales.x.ticks.color = colors.ticks;
+      }
+      if (chart.options.scales.y) {
+        chart.options.scales.y.grid.color = colors.grid;
+        chart.options.scales.y.ticks.color = colors.ticks;
+      }
+      if (chart.options.plugins && chart.options.plugins.tooltip) {
+        chart.options.plugins.tooltip.backgroundColor = colors.tooltipBg;
+        chart.options.plugins.tooltip.borderColor = colors.tooltipBorder;
+        chart.options.plugins.tooltip.titleColor = colors.tooltipTitle;
+        chart.options.plugins.tooltip.bodyColor = colors.tooltipBody;
+      }
+      chart.update("none");
+    });
+  }
+
+  function applyTheme(themeName) {
+    const normalized = themeName === "high-contrast" ? "high-contrast" : "dark";
+    state.theme = normalized;
+    document.documentElement.setAttribute("data-theme", normalized);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, normalized);
+    } catch (_) {
+      // Ignore storage quota / privacy errors
+    }
+
+    const isHC = normalized === "high-contrast";
+    el.btnTheme.classList.toggle("active-toggle", isHC);
+    el.btnTheme.setAttribute("aria-pressed", String(isHC));
+    el.themeLabel.textContent = isHC ? "Dark (Grafana)" : "Alto Contraste";
+    refreshChartThemes();
+  }
 
   function pushPoint(chart, label, values) {
     const limit = maxDataPoints();
@@ -356,9 +453,9 @@
     chartCores.data.labels = cores.map((_, i) => `C${i}`);
     chartCores.data.datasets[0].data = cores;
     chartCores.data.datasets[0].backgroundColor = cores.map((val) => {
-      if (val > 80) return "#f2495c";
+      if (val > 80) return "#ff5c6c";
       if (val > 50) return "#ff9830";
-      return "#5794f2";
+      return "#639cf5";
     });
     chartCores.update("none");
   }
@@ -371,13 +468,27 @@
     }
     const rows = processes
       .map((p) => {
-        const cpuClass = p.cpu > 50 ? "cpu-high" : p.cpu > 20 ? "cpu-med" : "";
+        const cpuFormatted = `${p.cpu.toFixed(1)}%`;
+        const ramFormatted = `${p.ram.toFixed(1)}%`;
+
+        let cpuCell = cpuFormatted;
+        if (p.cpu > 50) {
+          cpuCell = `<span class="metric-badge badge-cpu-crit" title="Alto consumo de CPU">${cpuFormatted}</span>`;
+        } else if (p.cpu > 20) {
+          cpuCell = `<span class="metric-badge badge-cpu-warn" title="Consumo elevado de CPU">${cpuFormatted}</span>`;
+        }
+
+        let ramCell = ramFormatted;
+        if (p.ram > 10) {
+          ramCell = `<span class="metric-badge badge-ram-warn" title="Consumo elevado de RAM">${ramFormatted}</span>`;
+        }
+
         return `
           <tr>
             <td>${p.pid}</td>
             <td class="proc-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</td>
-            <td class="num ${cpuClass}">${p.cpu.toFixed(1)}%</td>
-            <td class="num">${p.ram.toFixed(1)}%</td>
+            <td class="num">${cpuCell}</td>
+            <td class="num">${ramCell}</td>
           </tr>
         `;
       })
@@ -394,11 +505,13 @@
     el.alertsList.innerHTML = state.alerts
       .slice(0, 30)
       .map((a) => {
-        const sevClass = a.severity === "critical" ? "critical" : "warning";
+        const isCritical = a.severity === "critical";
+        const sevClass = isCritical ? "critical" : "warning";
+        const sevBadge = isCritical ? "🔴 CRITICAL" : "⚠️ WARNING";
         return `
           <div class="alert-item ${sevClass}">
             <div class="alert-top">
-              <span class="alert-metric">[${escapeHtml(a.metric)}] ${escapeHtml(a.severity.toUpperCase())}</span>
+              <span class="alert-metric">${sevBadge} · ${escapeHtml(a.metric)}</span>
               <span class="alert-time">${formatDateTime(a.ts)}</span>
             </div>
             <div class="alert-msg">${escapeHtml(a.message)}</div>
@@ -425,25 +538,31 @@
     }
 
     // KPIs
+    const cpuVal = Math.min(100, Math.max(0, data.cpu));
     el.kpiCpuValue.textContent = `${data.cpu.toFixed(1)}%`;
     el.kpiCpuFreq.textContent = data.cpu_freq_mhz ? `${Math.round(data.cpu_freq_mhz)} MHz` : "-- MHz";
-    el.barCpu.style.width = `${Math.min(100, data.cpu)}%`;
+    el.barCpu.style.width = `${cpuVal}%`;
     el.barCpu.className = `progress-bar ${data.cpu >= state.thresholds.cpu_max ? "bar-red" : "bar-blue"}`;
+    el.trackCpu.setAttribute("aria-valuenow", String(Math.round(cpuVal)));
 
+    const ramVal = Math.min(100, Math.max(0, data.ram));
     el.kpiRamValue.textContent = `${data.ram.toFixed(1)}%`;
     el.kpiSwap.textContent = `Swap: ${data.swap.toFixed(1)}%`;
     el.kpiRamGb.textContent = `${data.ram_used_gb.toFixed(1)} / ${data.ram_total_gb.toFixed(1)} GB`;
-    el.barRam.style.width = `${Math.min(100, data.ram)}%`;
+    el.barRam.style.width = `${ramVal}%`;
     el.barRam.className = `progress-bar ${data.ram >= state.thresholds.ram_max ? "bar-red" : "bar-purple"}`;
+    el.trackRam.setAttribute("aria-valuenow", String(Math.round(ramVal)));
 
+    const diskVal = Math.min(100, Math.max(0, data.disk_percent));
     el.kpiDiskValue.textContent = `${data.disk_percent.toFixed(1)}%`;
     el.kpiDiskIo.textContent = `R: ${data.disk_read.toFixed(1)} | W: ${data.disk_write.toFixed(1)} MB/s`;
     el.kpiDiskGb.textContent = `${data.disk_used_gb.toFixed(0)} / ${data.disk_total_gb.toFixed(0)} GB`;
-    el.barDisk.style.width = `${Math.min(100, data.disk_percent)}%`;
+    el.barDisk.style.width = `${diskVal}%`;
     el.barDisk.className = `progress-bar ${data.disk_percent >= 90 ? "bar-red" : "bar-amber"}`;
+    el.trackDisk.setAttribute("aria-valuenow", String(Math.round(diskVal)));
 
     if (data.ping_cf === null || data.ping_cf === undefined) {
-      el.kpiPingCf.textContent = "Timeout";
+      el.kpiPingCf.textContent = "✕ Timeout";
       el.kpiPingCf.classList.add("timeout");
     } else {
       el.kpiPingCf.textContent = `${data.ping_cf.toFixed(1)} ms`;
@@ -451,7 +570,7 @@
     }
 
     if (data.ping_google === null || data.ping_google === undefined) {
-      el.kpiPingGoogle.textContent = "Timeout";
+      el.kpiPingGoogle.textContent = "✕ Timeout";
       el.kpiPingGoogle.classList.add("timeout");
     } else {
       el.kpiPingGoogle.textContent = `${data.ping_google.toFixed(1)} ms`;
@@ -461,7 +580,7 @@
     el.kpiNetRx.textContent = `${data.net_rx.toFixed(1)} KB/s`;
     el.kpiNetTx.textContent = `${data.net_tx.toFixed(1)} KB/s`;
 
-    // Active alert card borders
+    // Active alert card borders & non-color badges
     const active = new Set(data.active_alerts || []);
     el.cardCpu.classList.toggle("card-alert", active.has("cpu"));
     el.cardRam.classList.toggle("card-alert", active.has("ram"));
@@ -528,8 +647,9 @@
   }
 
   // WebSocket Connection with 2s Auto-Reconnect
-  function setWsBadge(mode, text) {
+  function setWsBadge(mode, symbol, text) {
     el.wsBadge.className = `ws-badge ${mode}`;
+    el.wsSymbol.textContent = symbol;
     el.wsBadgeText.textContent = text;
   }
 
@@ -547,9 +667,9 @@
 
     ws.onopen = () => {
       if (state.paused) {
-        setWsBadge("paused", "Pausado");
+        setWsBadge("paused", "⏸", "Pausado");
       } else {
-        setWsBadge("live", "Live (1s)");
+        setWsBadge("live", "●", "Live (1s)");
       }
     };
 
@@ -564,7 +684,7 @@
     };
 
     ws.onclose = () => {
-      setWsBadge("reconnecting", "Reconectando...");
+      setWsBadge("reconnecting", "✕", "Offline · Reconectando...");
       state.reconnectTimer = setTimeout(connectWebSocket, 2000);
     };
 
@@ -579,24 +699,33 @@
       const mins = Number(btn.dataset.minutes);
       if (!mins || mins === state.windowMinutes) return;
       state.windowMinutes = mins;
-      el.timeButtons.forEach((b) => b.classList.toggle("active", b === btn));
+      el.timeButtons.forEach((b) => {
+        const isActive = b === btn;
+        b.classList.toggle("active", isActive);
+        b.setAttribute("aria-pressed", String(isActive));
+      });
       loadHistory(mins);
     });
+  });
+
+  el.btnTheme.addEventListener("click", () => {
+    applyTheme(state.theme === "high-contrast" ? "dark" : "high-contrast");
   });
 
   el.btnPause.addEventListener("click", () => {
     state.paused = !state.paused;
     el.btnPause.classList.toggle("paused", state.paused);
+    el.btnPause.setAttribute("aria-pressed", String(state.paused));
     el.pauseIcon.textContent = state.paused ? "▶" : "⏸";
     el.pauseLabel.textContent = state.paused ? "Retomar" : "Pausar";
 
     if (state.paused) {
-      setWsBadge("paused", "Pausado");
+      setWsBadge("paused", "⏸", "Pausado");
     } else if (state.ws && state.ws.readyState === WebSocket.OPEN) {
-      setWsBadge("live", "Live (1s)");
+      setWsBadge("live", "●", "Live (1s)");
       loadHistory(state.windowMinutes);
     } else {
-      setWsBadge("reconnecting", "Reconectando...");
+      setWsBadge("reconnecting", "✕", "Offline · Reconectando...");
     }
   });
 
@@ -609,10 +738,13 @@
     el.inputRamMax.value = state.thresholds.ram_max;
     el.inputPingMax.value = state.thresholds.ping_max;
     el.alertsModal.classList.remove("hidden");
+    el.inputCpuMax.focus();
   }
 
   function closeAlertsModal() {
+    if (el.alertsModal.classList.contains("hidden")) return;
     el.alertsModal.classList.add("hidden");
+    el.btnAlertsConfig.focus();
   }
 
   el.btnAlertsConfig.addEventListener("click", openAlertsModal);
@@ -620,6 +752,13 @@
   el.btnCancelModal.addEventListener("click", closeAlertsModal);
   el.alertsModal.addEventListener("click", (e) => {
     if (e.target === el.alertsModal) closeAlertsModal();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !el.alertsModal.classList.contains("hidden")) {
+      e.preventDefault();
+      closeAlertsModal();
+    }
   });
 
   el.thresholdsForm.addEventListener("submit", async (e) => {
@@ -650,6 +789,15 @@
 
   // Bootstrap
   async function init() {
+    try {
+      const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+      if (savedTheme === "high-contrast" || savedTheme === "dark") {
+        applyTheme(savedTheme);
+      }
+    } catch (_) {
+      // Ignore storage access errors
+    }
+
     await Promise.all([
       loadSysInfo(),
       loadHistory(state.windowMinutes),

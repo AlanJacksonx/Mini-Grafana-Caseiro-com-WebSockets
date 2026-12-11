@@ -1,5 +1,25 @@
+# Virtual environments
 venv/
+.venv/
+env/
+
+# Python cache & compiled files
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
+
+# SQLite database & WAL/SHM files
+telemetry.db
+telemetry.db-wal
+telemetry.db-shm
 telemetry.db*
+
+# Environment variables
 .env
+.env.*
+
+# IDE / OS metadata
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

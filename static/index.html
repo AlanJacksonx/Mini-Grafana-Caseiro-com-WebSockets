@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -9,7 +9,7 @@
 </head>
 <body>
   <!-- TOPBAR -->
-  <header class="topbar">
+  <header class="topbar" role="banner">
     <div class="topbar-left">
       <div class="brand">
         <span class="brand-logo" aria-hidden="true">
@@ -18,49 +18,54 @@
             <circle cx="21" cy="7" r="2.5" fill="#ff9830"/>
           </svg>
         </span>
-        <span class="brand-title">Mini-Grafana</span>
+        <h1 class="brand-title">Mini-Grafana</h1>
         <span class="brand-badge">PRO</span>
       </div>
 
-      <div class="host-meta" id="hostMeta">
+      <div class="host-meta" id="hostMeta" aria-label="Metadados do servidor">
         <span class="meta-item" id="metaHost">Host: --</span>
-        <span class="meta-sep">|</span>
+        <span class="meta-sep" aria-hidden="true">|</span>
         <span class="meta-item" id="metaOs">SO: --</span>
-        <span class="meta-sep">|</span>
-        <span class="meta-item" id="metaCores">Cores: --</span>
-        <span class="meta-sep">|</span>
-        <span class="meta-item" id="metaIp">IP: --</span>
-        <span class="meta-sep">|</span>
-        <span class="meta-item meta-uptime" id="metaUptime">Uptime: --</span>
+        <span class="meta-sep" aria-hidden="true">|</span>
+        <span class="meta-item tabular-num" id="metaCores">Cores: --</span>
+        <span class="meta-sep" aria-hidden="true">|</span>
+        <span class="meta-item tabular-num" id="metaIp">IP: --</span>
+        <span class="meta-sep" aria-hidden="true">|</span>
+        <span class="meta-item meta-uptime tabular-num" id="metaUptime">Uptime: --</span>
       </div>
     </div>
 
     <div class="topbar-right">
       <div class="time-selector" role="group" aria-label="Janela de histórico">
-        <button class="time-btn" data-minutes="1">1m</button>
-        <button class="time-btn" data-minutes="5">5m</button>
-        <button class="time-btn active" data-minutes="15">15m</button>
-        <button class="time-btn" data-minutes="60">1h</button>
+        <button type="button" class="time-btn" data-minutes="1" aria-pressed="false">1m</button>
+        <button type="button" class="time-btn" data-minutes="5" aria-pressed="false">5m</button>
+        <button type="button" class="time-btn active" data-minutes="15" aria-pressed="true">15m</button>
+        <button type="button" class="time-btn" data-minutes="60" aria-pressed="false">1h</button>
       </div>
 
-      <button class="action-btn" id="btnPause" title="Pausar ou retomar stream">
-        <span id="pauseIcon">⏸</span>
+      <button type="button" class="action-btn" id="btnTheme" title="Alternar entre Dark e Alto Contraste" aria-pressed="false">
+        <span id="themeIcon" aria-hidden="true">◐</span>
+        <span id="themeLabel">Alto Contraste</span>
+      </button>
+
+      <button type="button" class="action-btn" id="btnPause" title="Pausar ou retomar stream" aria-pressed="false">
+        <span id="pauseIcon" aria-hidden="true">⏸</span>
         <span id="pauseLabel">Pausar</span>
       </button>
 
-      <button class="action-btn" id="btnAlertsConfig" title="Configurar limites de alerta">
-        <span>⚙</span>
+      <button type="button" class="action-btn" id="btnAlertsConfig" title="Configurar limites de alerta" aria-haspopup="dialog" aria-controls="alertsModal">
+        <span aria-hidden="true">⚙</span>
         <span>Alertas</span>
       </button>
 
-      <button class="action-btn" id="btnExport" title="Exportar histórico em CSV">
-        <span>⬇</span>
+      <button type="button" class="action-btn" id="btnExport" title="Exportar histórico em CSV">
+        <span aria-hidden="true">⬇</span>
         <span>CSV</span>
       </button>
 
-      <div class="ws-badge reconnecting" id="wsBadge">
-        <span class="ws-dot"></span>
-        <span id="wsBadgeText">Reconectando...</span>
+      <div class="ws-badge reconnecting" id="wsBadge" role="status" aria-live="polite" aria-atomic="true">
+        <span class="ws-symbol" id="wsSymbol" aria-hidden="true">✕</span>
+        <span id="wsBadgeText">Offline · Reconectando...</span>
       </div>
     </div>
   </header>
@@ -68,18 +73,21 @@
   <!-- MAIN DASHBOARD -->
   <main class="dashboard">
     <!-- 4 KPI CARDS -->
-    <section class="kpi-grid">
+    <section class="kpi-grid" aria-label="Indicadores principais de sistema">
       <!-- CPU -->
       <article class="panel kpi-card" id="cardCpu">
         <div class="kpi-header">
-          <span class="kpi-title">CPU Total</span>
-          <span class="kpi-tag" id="kpiCpuFreq">-- MHz</span>
+          <span class="kpi-title">
+            CPU Total
+            <span class="kpi-alert-pill" id="alertPillCpu" aria-hidden="true">⚠️ ALERTA</span>
+          </span>
+          <span class="kpi-tag tabular-num" id="kpiCpuFreq">-- MHz</span>
         </div>
         <div class="kpi-value-row">
-          <span class="kpi-value" id="kpiCpuValue">--%</span>
-          <span class="kpi-sub" id="kpiCpuThreshold">Limite: 85%</span>
+          <span class="kpi-value tabular-num" id="kpiCpuValue">--%</span>
+          <span class="kpi-sub tabular-num" id="kpiCpuThreshold">Limite: 85%</span>
         </div>
-        <div class="progress-track">
+        <div class="progress-track" role="progressbar" aria-label="Uso de CPU" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="trackCpu">
           <div class="progress-bar bar-blue" id="barCpu" style="width: 0%"></div>
         </div>
       </article>
@@ -87,14 +95,17 @@
       <!-- RAM -->
       <article class="panel kpi-card" id="cardRam">
         <div class="kpi-header">
-          <span class="kpi-title">Memória RAM</span>
-          <span class="kpi-tag" id="kpiSwap">Swap: --%</span>
+          <span class="kpi-title">
+            Memória RAM
+            <span class="kpi-alert-pill" id="alertPillRam" aria-hidden="true">⚠️ ALERTA</span>
+          </span>
+          <span class="kpi-tag tabular-num" id="kpiSwap">Swap: --%</span>
         </div>
         <div class="kpi-value-row">
-          <span class="kpi-value" id="kpiRamValue">--%</span>
-          <span class="kpi-sub" id="kpiRamGb">-- / -- GB</span>
+          <span class="kpi-value tabular-num" id="kpiRamValue">--%</span>
+          <span class="kpi-sub tabular-num" id="kpiRamGb">-- / -- GB</span>
         </div>
-        <div class="progress-track">
+        <div class="progress-track" role="progressbar" aria-label="Uso de Memória RAM" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="trackRam">
           <div class="progress-bar bar-purple" id="barRam" style="width: 0%"></div>
         </div>
       </article>
@@ -102,14 +113,17 @@
       <!-- DISK -->
       <article class="panel kpi-card" id="cardDisk">
         <div class="kpi-header">
-          <span class="kpi-title">Disco Principal</span>
-          <span class="kpi-tag" id="kpiDiskIo">R: 0.0 | W: 0.0 MB/s</span>
+          <span class="kpi-title">
+            Disco Principal
+            <span class="kpi-alert-pill" id="alertPillDisk" aria-hidden="true">⚠️ ALERTA</span>
+          </span>
+          <span class="kpi-tag tabular-num" id="kpiDiskIo">R: 0.0 | W: 0.0 MB/s</span>
         </div>
         <div class="kpi-value-row">
-          <span class="kpi-value" id="kpiDiskValue">--%</span>
-          <span class="kpi-sub" id="kpiDiskGb">-- / -- GB</span>
+          <span class="kpi-value tabular-num" id="kpiDiskValue">--%</span>
+          <span class="kpi-sub tabular-num" id="kpiDiskGb">-- / -- GB</span>
         </div>
-        <div class="progress-track">
+        <div class="progress-track" role="progressbar" aria-label="Uso de Disco Principal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="trackDisk">
           <div class="progress-bar bar-amber" id="barDisk" style="width: 0%"></div>
         </div>
       </article>
@@ -117,20 +131,23 @@
       <!-- ICMP & NET -->
       <article class="panel kpi-card" id="cardPing">
         <div class="kpi-header">
-          <span class="kpi-title">Latência ICMP</span>
-          <span class="kpi-tag" id="kpiPingThreshold">Limite: 120 ms</span>
+          <span class="kpi-title">
+            Latência ICMP
+            <span class="kpi-alert-pill" id="alertPillPing" aria-hidden="true">⚠️ ALERTA</span>
+          </span>
+          <span class="kpi-tag tabular-num" id="kpiPingThreshold">Limite: 120 ms</span>
         </div>
         <div class="kpi-ping-row">
           <div class="ping-pill">
-            <span class="ping-label">1.1.1.1</span>
-            <span class="ping-val" id="kpiPingCf">-- ms</span>
+            <span class="ping-label tabular-num">1.1.1.1</span>
+            <span class="ping-val tabular-num" id="kpiPingCf">-- ms</span>
           </div>
           <div class="ping-pill">
-            <span class="ping-label">8.8.8.8</span>
-            <span class="ping-val" id="kpiPingGoogle">-- ms</span>
+            <span class="ping-label tabular-num">8.8.8.8</span>
+            <span class="ping-val tabular-num" id="kpiPingGoogle">-- ms</span>
           </div>
         </div>
-        <div class="kpi-net-footer">
+        <div class="kpi-net-footer tabular-num">
           <span class="net-rx">↓ RX: <strong id="kpiNetRx">0.0 KB/s</strong></span>
           <span class="net-tx">↑ TX: <strong id="kpiNetTx">0.0 KB/s</strong></span>
         </div>
@@ -138,17 +155,17 @@
     </section>
 
     <!-- 4 LINE CHARTS (2x2 GRID) -->
-    <section class="charts-grid">
+    <section class="charts-grid" aria-label="Gráficos temporais de telemetria">
       <article class="panel chart-panel">
         <div class="panel-header">
           <h2>CPU &amp; Memória (%)</h2>
           <div class="panel-legend">
-            <span class="legend-item"><i class="dot dot-blue"></i>CPU</span>
-            <span class="legend-item"><i class="dot dot-purple"></i>RAM</span>
+            <span class="legend-item"><i class="dot dot-blue" aria-hidden="true"></i>CPU</span>
+            <span class="legend-item"><i class="dot dot-purple" aria-hidden="true"></i>RAM</span>
           </div>
         </div>
         <div class="chart-wrapper">
-          <canvas id="chartCpuRam"></canvas>
+          <canvas id="chartCpuRam" role="img" aria-label="Gráfico de uso de CPU e Memória ao longo do tempo"></canvas>
         </div>
       </article>
 
@@ -156,12 +173,12 @@
         <div class="panel-header">
           <h2>Tráfego de Rede (KB/s)</h2>
           <div class="panel-legend">
-            <span class="legend-item"><i class="dot dot-green"></i>RX (Download)</span>
-            <span class="legend-item"><i class="dot dot-orange"></i>TX (Upload)</span>
+            <span class="legend-item"><i class="dot dot-green" aria-hidden="true"></i>RX (Download)</span>
+            <span class="legend-item"><i class="dot dot-orange" aria-hidden="true"></i>TX (Upload)</span>
           </div>
         </div>
         <div class="chart-wrapper">
-          <canvas id="chartNetwork"></canvas>
+          <canvas id="chartNetwork" role="img" aria-label="Gráfico de tráfego de rede RX e TX em KB/s"></canvas>
         </div>
       </article>
 
@@ -169,12 +186,12 @@
         <div class="panel-header">
           <h2>Sonda de Latência ICMP (ms)</h2>
           <div class="panel-legend">
-            <span class="legend-item"><i class="dot dot-cyan"></i>1.1.1.1 (Cloudflare)</span>
-            <span class="legend-item"><i class="dot dot-amber"></i>8.8.8.8 (Google)</span>
+            <span class="legend-item"><i class="dot dot-cyan" aria-hidden="true"></i>1.1.1.1 (Cloudflare)</span>
+            <span class="legend-item"><i class="dot dot-amber" aria-hidden="true"></i>8.8.8.8 (Google)</span>
           </div>
         </div>
         <div class="chart-wrapper">
-          <canvas id="chartPing"></canvas>
+          <canvas id="chartPing" role="img" aria-label="Gráfico de latência ICMP para 1.1.1.1 e 8.8.8.8 em milissegundos"></canvas>
         </div>
       </article>
 
@@ -182,30 +199,30 @@
         <div class="panel-header">
           <h2>Disco I/O (MB/s)</h2>
           <div class="panel-legend">
-            <span class="legend-item"><i class="dot dot-teal"></i>Leitura</span>
-            <span class="legend-item"><i class="dot dot-red"></i>Escrita</span>
+            <span class="legend-item"><i class="dot dot-teal" aria-hidden="true"></i>Leitura</span>
+            <span class="legend-item"><i class="dot dot-red" aria-hidden="true"></i>Escrita</span>
           </div>
         </div>
         <div class="chart-wrapper">
-          <canvas id="chartDiskIo"></canvas>
+          <canvas id="chartDiskIo" role="img" aria-label="Gráfico de leitura e escrita em disco em MB/s"></canvas>
         </div>
       </article>
     </section>
 
     <!-- BOTTOM ROW (3 PANELS) -->
-    <section class="bottom-grid">
+    <section class="bottom-grid" aria-label="Detalhes de núcleos, processos e alertas">
       <!-- Per-Core Bar Chart -->
       <article class="panel bottom-panel">
         <div class="panel-header">
           <h2>Carga por Núcleo / Thread (%)</h2>
           <div class="panel-legend">
-            <span class="legend-item"><i class="dot dot-blue"></i>&le;50%</span>
-            <span class="legend-item"><i class="dot dot-orange"></i>&gt;50%</span>
-            <span class="legend-item"><i class="dot dot-red"></i>&gt;80%</span>
+            <span class="legend-item"><i class="dot dot-blue" aria-hidden="true"></i>&le;50%</span>
+            <span class="legend-item"><i class="dot dot-orange" aria-hidden="true"></i>&gt;50%</span>
+            <span class="legend-item"><i class="dot dot-red" aria-hidden="true"></i>&gt;80%</span>
           </div>
         </div>
         <div class="chart-wrapper bottom-chart-wrapper">
-          <canvas id="chartCores"></canvas>
+          <canvas id="chartCores" role="img" aria-label="Gráfico de barras de carga por núcleo da CPU"></canvas>
         </div>
       </article>
 
@@ -215,14 +232,14 @@
           <h2>Top 8 Processos (CPU / RAM)</h2>
           <span class="panel-subtitle">Tempo real</span>
         </div>
-        <div class="table-wrapper">
+        <div class="table-wrapper" tabindex="0" aria-label="Tabela dos 8 processos com maior consumo">
           <table class="proc-table">
             <thead>
               <tr>
-                <th>PID</th>
-                <th>Processo</th>
-                <th class="num">CPU %</th>
-                <th class="num">RAM %</th>
+                <th scope="col">PID</th>
+                <th scope="col">Processo</th>
+                <th scope="col" class="num">CPU %</th>
+                <th scope="col" class="num">RAM %</th>
               </tr>
             </thead>
             <tbody id="procTableBody">
@@ -238,9 +255,9 @@
       <article class="panel bottom-panel">
         <div class="panel-header">
           <h2>Log de Alertas (SQLite)</h2>
-          <span class="panel-subtitle" id="alertCount">0 eventos</span>
+          <span class="panel-subtitle tabular-num" id="alertCount">0 eventos</span>
         </div>
-        <div class="alerts-list" id="alertsList">
+        <div class="alerts-list" id="alertsList" role="log" aria-live="assertive" aria-relevant="additions text" aria-label="Log de alertas de telemetria">
           <div class="empty-alerts">Nenhum alerta registrado.</div>
         </div>
       </article>
@@ -252,7 +269,7 @@
     <div class="modal-card">
       <div class="modal-header">
         <h3 id="modalTitle">Configurar Limites de Alerta</h3>
-        <button class="modal-close" id="btnCloseModal" aria-label="Fechar">&times;</button>
+        <button type="button" class="modal-close" id="btnCloseModal" aria-label="Fechar modal">&times;</button>
       </div>
       <form id="thresholdsForm" class="modal-body">
         <div class="form-group">
@@ -267,7 +284,7 @@
           <label for="inputPingMax">Latência ICMP Máxima (ms)</label>
           <input type="number" id="inputPingMax" min="1" max="5000" step="1" required />
         </div>
-        <p class="modal-hint">Cooldown de 15 segundos por métrica para evitar flood no SQLite.</p>
+        <p class="modal-hint">Cooldown de 15 segundos por métrica para evitar flood no SQLite. Pressione Esc para fechar.</p>
         <div class="modal-actions">
           <button type="button" class="action-btn" id="btnCancelModal">Cancelar</button>
           <button type="submit" class="action-btn btn-primary">Salvar Limites</button>
