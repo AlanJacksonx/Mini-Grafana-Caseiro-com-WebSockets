@@ -1,0 +1,12 @@
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.git/
+.gitignore
+telemetry.db*
+data/
+docs/
+.env
+.env.*
+README.md

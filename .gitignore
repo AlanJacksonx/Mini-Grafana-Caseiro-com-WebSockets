@@ -13,6 +13,7 @@ telemetry.db
 telemetry.db-wal
 telemetry.db-shm
 telemetry.db*
+data/
 
 # Environment variables
 .env

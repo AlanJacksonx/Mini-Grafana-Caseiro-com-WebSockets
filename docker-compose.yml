@@ -1,0 +1,17 @@
+services:
+  mini-grafana:
+    build: .
+    container_name: mini-grafana-pro
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - DB_PATH=/app/data/telemetry.db
+      - DISCORD_WEBHOOK_URL=${DISCORD_WEBHOOK_URL:-}
+    # Descomente a linha abaixo se preferir carregar um arquivo .env explicitamente:
+    # env_file:
+    #   - .env
+    volumes:
+      - ./data:/app/data
+    cap_add:
+      - NET_RAW

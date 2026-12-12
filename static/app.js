@@ -13,6 +13,7 @@
       cpu_max: 85,
       ram_max: 85,
       ping_max: 120,
+      discord_webhook_url: "",
     },
     alerts: [],
   };
@@ -78,6 +79,9 @@
     inputCpuMax: document.getElementById("inputCpuMax"),
     inputRamMax: document.getElementById("inputRamMax"),
     inputPingMax: document.getElementById("inputPingMax"),
+    inputDiscordWebhook: document.getElementById("inputDiscordWebhook"),
+    btnTestWebhook: document.getElementById("btnTestWebhook"),
+    webhookFeedback: document.getElementById("webhookFeedback"),
   };
 
   // Helpers
@@ -528,7 +532,7 @@
 
   function applySnapshot(data) {
     if (data.thresholds) {
-      state.thresholds = { ...data.thresholds };
+      state.thresholds = { ...state.thresholds, ...data.thresholds };
       updateThresholdLabels();
     }
 
@@ -733,10 +737,19 @@
     window.location.href = `/api/export?minutes=60`;
   });
 
+  function setWebhookFeedback(kind, message) {
+    el.webhookFeedback.className = `webhook-feedback ${kind}`;
+    el.webhookFeedback.textContent = message;
+  }
+
   function openAlertsModal() {
     el.inputCpuMax.value = state.thresholds.cpu_max;
     el.inputRamMax.value = state.thresholds.ram_max;
-    el.inputPingMax.value = state.thresholds.ping_max;
+    el.inputPingMax.value = state.thresholds.discord_webhook_url !== undefined
+      ? state.thresholds.ping_max
+      : state.thresholds.ping_max;
+    el.inputDiscordWebhook.value = state.thresholds.discord_webhook_url || "";
+    setWebhookFeedback("", "");
     el.alertsModal.classList.remove("hidden");
     el.inputCpuMax.focus();
   }
@@ -761,12 +774,36 @@
     }
   });
 
+  el.btnTestWebhook.addEventListener("click", async () => {
+    const url = (el.inputDiscordWebhook.value || "").trim();
+    el.btnTestWebhook.disabled = true;
+    setWebhookFeedback("pending", "Enviando teste...");
+    try {
+      const res = await fetch("/api/webhook/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ discord_webhook_url: url }),
+      });
+      const result = await res.json();
+      if (res.ok && result.status === "ok") {
+        setWebhookFeedback("ok", `✓ ${result.message || "Enviado com sucesso!"}`);
+      } else {
+        setWebhookFeedback("error", `✕ ${result.detail || "Falha ao enviar webhook."}`);
+      }
+    } catch (err) {
+      setWebhookFeedback("error", "✕ Erro de conexão com o backend.");
+    } finally {
+      el.btnTestWebhook.disabled = false;
+    }
+  });
+
   el.thresholdsForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const payload = {
       cpu_max: Number(el.inputCpuMax.value),
       ram_max: Number(el.inputRamMax.value),
       ping_max: Number(el.inputPingMax.value),
+      discord_webhook_url: (el.inputDiscordWebhook.value || "").trim(),
     };
     try {
       const res = await fetch("/api/thresholds", {
@@ -777,7 +814,7 @@
       if (res.ok) {
         const result = await res.json();
         if (result.thresholds) {
-          state.thresholds = { ...result.thresholds };
+          state.thresholds = { ...state.thresholds, ...result.thresholds };
           updateThresholdLabels();
         }
         closeAlertsModal();

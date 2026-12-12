@@ -786,6 +786,31 @@ html[data-theme="high-contrast"] .time-btn.active {
   color: var(--text-muted);
 }
 
+.webhook-test-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.webhook-feedback {
+  font-size: 12px;
+  font-weight: 600;
+  min-height: 18px;
+}
+
+.webhook-feedback.ok {
+  color: var(--accent-green);
+}
+
+.webhook-feedback.error {
+  color: var(--accent-red);
+}
+
+.webhook-feedback.pending {
+  color: var(--text-secondary);
+}
+
 .modal-actions {
   display: flex;
   justify-content: flex-end;

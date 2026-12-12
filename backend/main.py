@@ -1,6 +1,7 @@
 import asyncio
 import csv
 import io
+import os
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -8,7 +9,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
 from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -21,6 +22,7 @@ from backend.database import (
     save_alert,
     save_metric,
 )
+from backend.notifier import send_discord_alert, send_discord_test
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
@@ -28,10 +30,15 @@ STATIC_DIR = BASE_DIR / "static"
 ALERT_COOLDOWN_SECONDS = 15.0
 
 
-class ThresholdsModel(BaseModel):
+class ThresholdConfig(BaseModel):
     cpu_max: float = Field(default=85.0, ge=1.0, le=100.0)
     ram_max: float = Field(default=85.0, ge=1.0, le=100.0)
     ping_max: float = Field(default=120.0, ge=1.0, le=5000.0)
+    discord_webhook_url: str = Field(default="")
+
+
+class WebhookTestRequest(BaseModel):
+    discord_webhook_url: Optional[str] = None
 
 
 class ConnectionManager:
@@ -69,19 +76,28 @@ class AlertEngine:
             "ram_max": 85.0,
             "ping_max": 120.0,
         }
+        self.discord_webhook_url: str = os.getenv("DISCORD_WEBHOOK_URL", "").strip()
         self._last_fired: Dict[str, float] = {}
 
-    def update_thresholds(self, new_thresholds: ThresholdsModel) -> Dict[str, float]:
+    def update_thresholds(self, new_thresholds: ThresholdConfig) -> Dict[str, Any]:
         self.thresholds["cpu_max"] = float(new_thresholds.cpu_max)
         self.thresholds["ram_max"] = float(new_thresholds.ram_max)
         self.thresholds["ping_max"] = float(new_thresholds.ping_max)
-        return dict(self.thresholds)
+        self.discord_webhook_url = (new_thresholds.discord_webhook_url or "").strip()
+        return self.get_public_config()
+
+    def get_public_config(self) -> Dict[str, Any]:
+        return {
+            **self.thresholds,
+            "discord_webhook_url": self.discord_webhook_url,
+            "discord_webhook_configured": bool(self.discord_webhook_url),
+        }
 
     def _can_fire(self, key: str, now: float) -> bool:
         last = self._last_fired.get(key, 0.0)
         return (now - last) >= ALERT_COOLDOWN_SECONDS
 
-    def evaluate(self, snapshot: Dict[str, Any]) -> tuple[List[str], List[Dict[str, Any]]]:
+    def evaluate_alerts(self, snapshot: Dict[str, Any]) -> tuple[List[str], List[Dict[str, Any]]]:
         """Return (active_alert_metrics, newly_persisted_alerts)."""
         now = snapshot["ts"]
         active_metrics: List[str] = []
@@ -117,7 +133,7 @@ class AlertEngine:
                 )
                 new_alerts.append(alert)
 
-        # Disk high usage indicator (optional visual alert above 90%)
+        # Disk high usage indicator (above 90%)
         disk_pct = snapshot.get("disk_percent", 0.0)
         if disk_pct >= 90.0:
             active_metrics.append("disk")
@@ -172,6 +188,7 @@ manager = ConnectionManager()
 alert_engine = AlertEngine()
 collector = SystemCollector()
 latest_snapshot: Optional[Dict[str, Any]] = None
+HOST_NAME = get_system_info().get("hostname", "unknown-host")
 
 
 async def telemetry_loop() -> None:
@@ -184,7 +201,17 @@ async def telemetry_loop() -> None:
         try:
             snapshot = await collector.collect()
             save_metric(snapshot)
-            active_alerts, new_alerts = alert_engine.evaluate(snapshot)
+            active_alerts, new_alerts = alert_engine.evaluate_alerts(snapshot)
+
+            if new_alerts and alert_engine.discord_webhook_url:
+                for event in new_alerts:
+                    asyncio.create_task(
+                        send_discord_alert(
+                            alert_engine.discord_webhook_url,
+                            event,
+                            HOST_NAME,
+                        )
+                    )
 
             payload = {
                 **snapshot,
@@ -222,7 +249,7 @@ async def lifespan(_app: FastAPI):
             pass
 
 
-app = FastAPI(title="Mini-Grafana Pro", version="2.0.0", lifespan=lifespan)
+app = FastAPI(title="Mini-Grafana Pro", version="2.1.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
@@ -235,7 +262,7 @@ async def serve_dashboard() -> FileResponse:
 async def api_sysinfo() -> Dict[str, Any]:
     return {
         **get_system_info(),
-        "thresholds": dict(alert_engine.thresholds),
+        "thresholds": alert_engine.get_public_config(),
     }
 
 
@@ -256,9 +283,23 @@ async def api_alerts() -> Dict[str, Any]:
 
 
 @app.post("/api/thresholds")
-async def api_update_thresholds(payload: ThresholdsModel) -> Dict[str, Any]:
+async def api_update_thresholds(payload: ThresholdConfig) -> Dict[str, Any]:
     updated = alert_engine.update_thresholds(payload)
     return {"status": "ok", "thresholds": updated}
+
+
+@app.post("/api/webhook/test")
+async def api_test_webhook(payload: Optional[WebhookTestRequest] = None) -> JSONResponse:
+    target_url = ""
+    if payload is not None and payload.discord_webhook_url is not None:
+        target_url = payload.discord_webhook_url.strip()
+    if not target_url:
+        target_url = alert_engine.discord_webhook_url
+
+    ok, detail = await send_discord_test(target_url, HOST_NAME)
+    if ok:
+        return JSONResponse(status_code=200, content={"status": "ok", "message": detail})
+    return JSONResponse(status_code=400, content={"status": "error", "detail": detail})
 
 
 @app.get("/api/export")
@@ -313,7 +354,6 @@ async def websocket_metrics(websocket: WebSocket) -> None:
         if latest_snapshot is not None:
             await websocket.send_json(latest_snapshot)
         while True:
-            # Keep connection alive; ignore client pings/messages
             await websocket.receive_text()
     except WebSocketDisconnect:
         manager.disconnect(websocket)
