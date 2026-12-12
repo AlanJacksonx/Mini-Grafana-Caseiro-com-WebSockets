@@ -18,9 +18,13 @@
 
 ## 🖼️ Preview do Dashboard
 
-![Mini-Grafana Pro](docs/dashboard.png)
+### Visão Geral — KPIs & Gráficos em Tempo Real
 
-> 💡 *Salve a captura de tela do seu dashboard em `docs/dashboard.png` para exibi-la automaticamente aqui no GitHub.*
+![Mini-Grafana Pro — Visão Geral](docs/dashboard.png)
+
+### Telemetria NOC — Núcleos, Interfaces, Conexões & Alertas
+
+![Mini-Grafana Pro — Detalhes NOC](docs/dashboard2.png)
 
 ---
 
@@ -50,6 +54,7 @@ flowchart LR
     E --> F["WebSocket /ws/metrics"]
     C --> G["REST API (/api/history, /api/alerts, /api/export)"]
     F --> H["Angular Dashboard (Signals + Chart.js)"]
+    F --> J["Terminal TUI (Rich)"]
     G --> H
 ```
 
@@ -207,7 +212,8 @@ Mini-Grafana-Caseiro-com-WebSockets/
 ├── tui/
 │   └── monitor.py           # Dashboard de Rede no Terminal (TUI) com Rich + WebSockets
 ├── docs/
-│   └── .gitkeep             # Pasta para screenshots e documentação visual (docs/dashboard.png)
+│   ├── dashboard.png        # Screenshot da visão geral (KPIs e gráficos em tempo real)
+│   └── dashboard2.png       # Screenshot dos detalhes NOC (núcleos, interfaces, conexões e alertas)
 ├── Dockerfile               # Multi-stage build (node:22-alpine -> python:3.12-slim + iputils-ping)
 ├── docker-compose.yml       # Orquestração com volume SQLite persistente e cap_add NET_RAW
 ├── .dockerignore            # Exclusões do contexto de build Docker
