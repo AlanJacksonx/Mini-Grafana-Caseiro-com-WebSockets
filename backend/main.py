@@ -8,7 +8,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
-from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -26,6 +27,7 @@ from backend.notifier import send_discord_alert, send_discord_test
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
+ANGULAR_DIST_DIR = BASE_DIR / "frontend" / "dist" / "frontend" / "browser"
 
 ALERT_COOLDOWN_SECONDS = 15.0
 
@@ -249,13 +251,39 @@ async def lifespan(_app: FastAPI):
             pass
 
 
-app = FastAPI(title="Mini-Grafana Pro", version="2.1.0", lifespan=lifespan)
-app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+app = FastAPI(title="Mini-Grafana Pro", version="3.0.0", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:4200",
+        "http://127.0.0.1:4200",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+if STATIC_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+def _resolve_index_html() -> Path:
+    angular_index = ANGULAR_DIST_DIR / "index.html"
+    if angular_index.is_file():
+        return angular_index
+    return STATIC_DIR / "index.html"
 
 
 @app.get("/", include_in_schema=False)
 async def serve_dashboard() -> FileResponse:
-    return FileResponse(str(STATIC_DIR / "index.html"))
+    index_path = _resolve_index_html()
+    if not index_path.is_file():
+        raise HTTPException(
+            status_code=503,
+            detail="Frontend build not found. Run 'npm run build' in frontend/.",
+        )
+    return FileResponse(str(index_path))
 
 
 @app.get("/api/sysinfo")
@@ -359,3 +387,23 @@ async def websocket_metrics(websocket: WebSocket) -> None:
         manager.disconnect(websocket)
     except Exception:
         manager.disconnect(websocket)
+
+
+@app.get("/{full_path:path}", include_in_schema=False)
+async def serve_angular_assets(full_path: str) -> FileResponse:
+    if full_path.startswith("api/") or full_path.startswith("ws/"):
+        raise HTTPException(status_code=404, detail="Not found")
+
+    if ANGULAR_DIST_DIR.is_dir():
+        dist_root = ANGULAR_DIST_DIR.resolve()
+        candidate = (dist_root / full_path).resolve()
+        if str(candidate).startswith(str(dist_root)) and candidate.is_file():
+            return FileResponse(str(candidate))
+        angular_index = dist_root / "index.html"
+        if angular_index.is_file():
+            return FileResponse(str(angular_index))
+
+    fallback = STATIC_DIR / "index.html"
+    if fallback.is_file():
+        return FileResponse(str(fallback))
+    raise HTTPException(status_code=404, detail="Not found")

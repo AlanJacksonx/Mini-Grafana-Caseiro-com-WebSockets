@@ -2,14 +2,15 @@
 
 # 📊 Mini-Grafana Pro
 
-**Plataforma leve e profissional de observabilidade em tempo real com FastAPI, WebSockets, SQLite WAL e Chart.js.**
+**Plataforma leve e profissional de observabilidade em tempo real com Angular (Standalone + Signals), FastAPI, WebSockets, SQLite WAL e Docker Multi-Stage.**
 
+[![Angular](https://img.shields.io/badge/Angular-Standalone%20%2B%20Signals-DD0031?style=for-the-badge&logo=angular&logoColor=white)](https://angular.dev/)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![WebSockets](https://img.shields.io/badge/WebSockets-Live%201s-FF9830?style=for-the-badge&logo=socket.io&logoColor=white)](https://websockets.readthedocs.io/)
 [![SQLite WAL](https://img.shields.io/badge/SQLite-WAL%20Mode-003B57?style=for-the-badge&logo=sqlite&logoColor=white)](https://www.sqlite.org/wal.html)
 [![Chart.js](https://img.shields.io/badge/Chart.js-4.4-FF6384?style=for-the-badge&logo=chartdotjs&logoColor=white)](https://www.chartjs.org/)
-[![Status](https://img.shields.io/badge/Status-Online%20%26%20Ready-73BF69?style=for-the-badge)](https://github.com/AlanJacksonx/Mini-Grafana-Caseiro-com-WebSockets)
+[![Docker](https://img.shields.io/badge/Docker-Multi--Stage-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
 
 </div>
 
@@ -25,10 +26,11 @@
 
 ## ✨ Principais Funcionalidades
 
-- ⚡ **Telemetria em Tempo Real (1s):** coleta contínua de CPU total, carga individual por núcleo/thread, frequência em MHz, Memória RAM, Swap, Disco (espaço + I/O leitura/escrita em MB/s), tráfego de rede (RX/TX em KB/s), uptime e Top 8 processos por CPU/RAM.
+- ⚡ **Telemetria NOC em Tempo Real (1s):** CPU total, carga por núcleo/thread, MHz, RAM, Swap, Disco (espaço + I/O MB/s), Rede (RX/TX KB/s, acumulado na sessão, erros/drops), **Interfaces de Rede ativas**, **Portas & Conexões TCP (`ESTABLISHED`/`LISTEN`/`TIME_WAIT`)**, uptime e Top 8 processos.
+- 🖥️ **Wallboard 100% Tela Cheia + Terminal TUI:** layout Angular sem margens laterais (`width: 100%`) com botão **⛶ Tela Cheia** (Fullscreen API) e um **Dashboard TUI em Rich (`tui/monitor.py`)** conectado ao mesmo WebSocket.
 - 📡 **Broadcast WebSocket Escalável:** um único loop de coleta em background (via `lifespan` do FastAPI) distribui os snapshots para múltiplos clientes conectados simultaneamente sem duplicar carga no servidor, com reconexão automática a cada 2 segundos.
 - 🗄️ **Persistência SQLite em Modo WAL:** armazenamento de séries temporais e alertas em `telemetry.db` com índice em timestamp (`idx_metrics_ts`), janelas de histórico (`1m`, `5m`, `15m`, `1h`) que sobrevivem ao `F5`, e limpeza automática de registros com mais de 24 horas.
-- 🌐 **Sonda de Latência ICMP Paralela:** monitoramento assíncrono simultâneo para `1.1.1.1` (Cloudflare) e `8.8.8.8` (Google), compatível com Windows (PT-BR/EN sem abrir janela de console) e Linux, com detecção de timeout/perda de pacote.
+- 🌐 **Sonda de Latência ICMP Paralela + Jitter & Perda:** monitoramento assíncrono simultâneo para `1.1.1.1` (Cloudflare) e `8.8.8.8` (Google) com cálculo de **Jitter (ms)** e **Perda de Pacote (%)** em janela móvel de 60 segundos.
 - 🚨 **Motor de Alertas Configurável + Discord:** limites ajustáveis em runtime (`CPU`, `RAM`, `Ping`) com cooldown de 15 segundos por métrica para evitar flood no banco, destaque visual nos KPI cards, log persistido em tempo real e envio de **Embeds via Webhook do Discord**.
 - 📥 **Exportação em CSV:** download imediato das métricas históricas para análise externa em planilhas ou notebooks.
 - ♿ **Acessibilidade (a11y) e Alto Contraste:** tipografia com `tabular-nums` (zero jitter numérico), contraste WCAG AA, alternância entre tema **Dark (Grafana)** e **Alto Contraste** (salvo no `localStorage`), indicadores não dependentes apenas de cor (`🔴 CRITICAL`, `⚠️ WARNING`, `● Live`, `✕ Offline`), navegação por teclado (`:focus-visible`, `Esc` no modal) e suporte a `prefers-reduced-motion`.
@@ -47,7 +49,7 @@ flowchart LR
     B --> E["ConnectionManager (Broadcast)"]
     E --> F["WebSocket /ws/metrics"]
     C --> G["REST API (/api/history, /api/alerts, /api/export)"]
-    F --> H["Dashboard (Chart.js + KPIs)"]
+    F --> H["Angular Dashboard (Signals + Chart.js)"]
     G --> H
 ```
 
@@ -57,7 +59,7 @@ flowchart LR
 
 | Método / Protocolo | Endpoint | Descrição |
 | :--- | :--- | :--- |
-| `GET` | `/` | Serve o dashboard principal (`static/index.html`) |
+| `GET` | `/` | Serve o build de produção do frontend Angular (`frontend/dist/frontend/browser`) |
 | `GET` | `/api/sysinfo` | Metadados do host (hostname, SO, arquitetura, núcleos, IP local, boot time) e limites de alerta atuais |
 | `GET` | `/api/history?minutes=15` | Retorna o histórico de métricas armazenadas no SQLite para a janela solicitada (`1` a `1440` min) |
 | `GET` | `/api/alerts` | Lista os últimos 30 alertas persistidos no SQLite |
@@ -81,10 +83,16 @@ cd Mini-Grafana-Caseiro-com-WebSockets
 python -m venv venv
 .\venv\Scripts\Activate.ps1
 
-# 3. Instale as dependências
+# 3. Instale as dependências do backend
 pip install -r requirements.txt
 
-# 4. Inicie o servidor
+# 4. Instale e gere o build de produção do frontend Angular
+cd frontend
+npm install
+npm run build
+cd ..
+
+# 5. Inicie o servidor (servindo API + Angular build)
 uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
@@ -99,20 +107,32 @@ cd Mini-Grafana-Caseiro-com-WebSockets
 python3 -m venv venv
 source venv/bin/activate
 
-# 3. Instale as dependências
+# 3. Instale as dependências do backend
 pip install -r requirements.txt
 
-# 4. Inicie o servidor
+# 4. Instale e gere o build de produção do frontend Angular
+cd frontend && npm install && npm run build && cd ..
+
+# 5. Inicie o servidor
 uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-Após iniciar o servidor, abra no navegador: **http://localhost:8000**
+### 💻 Modo Desenvolvimento (Frontend Angular com Hot Reload)
+
+Com o backend FastAPI rodando na porta `8000`, inicie o dev server do Angular com proxy automático (`/api` e `/ws` configurados em `frontend/proxy.conf.json`):
+
+```bash
+cd frontend
+npm start
+```
+
+Acesse **http://localhost:4200** (dev) ou **http://localhost:8000** (produção servida pelo FastAPI).
 
 ---
 
 ## 🐳 Executando com Docker
 
-O projeto inclui `Dockerfile` (`python:3.12-slim` + `iputils-ping`) e `docker-compose.yml` com volume persistente para o SQLite (`./data:/app/data`) e capability `NET_RAW` para sondas ICMP sem precisar de modo privilegiado.
+O projeto utiliza um **`Dockerfile` Multi-Stage** (`node:22-alpine` compila o frontend Angular → `python:3.12-slim` + `iputils-ping` executa o FastAPI) e `docker-compose.yml` com volume persistente para o SQLite (`./data:/app/data`) e capability `NET_RAW` para sondas ICMP sem precisar de modo privilegiado.
 
 ```bash
 # 1. (Opcional) Copie o arquivo de exemplo e configure seu Webhook do Discord
@@ -145,27 +165,54 @@ Você pode receber alertas ricos (Embeds com severidade `🔴 CRITICAL` ou `⚠�
 
 ---
 
+## 🖥️ Dashboard no Terminal (TUI)
+
+Além do Dashboard Web (Angular), o **Mini-Grafana Pro** inclui um **Dashboard de Rede no Terminal (TUI)** construído com `rich` e conectado ao mesmo WebSocket `/ws/metrics` em tempo real — ideal para monitorar servidores via SSH ou rodar em paralelo com a interface web.
+
+```bash
+# Monitorar o servidor local (padrão: ws://localhost:8000/ws/metrics)
+python tui/monitor.py
+
+# Monitorar um servidor remoto
+python tui/monitor.py --url ws://192.168.1.50:8000/ws/metrics
+```
+
+O TUI exibe em tela cheia (sem piscar):
+- **Header:** Hostname, SO, IP, Uptime e status `● LIVE (1s)` / `✕ RECONECTANDO...` com reconexão automática.
+- **Recursos:** Barras de progresso para CPU, RAM, Swap, Disco e mini-barras por núcleo/thread.
+- **Rede & Sonda ICMP:** Sparklines ASCII (`▁▂▃▄▅▆▇█`) de RX/TX, Latência `1.1.1.1` / `8.8.8.8`, Jitter (ms), Perda de Pacote (%) e tabela de Interfaces ativas.
+- **Rodapé:** Top Processos ao lado do Log de Alertas em tempo real (`🔴 CRITICAL` / `⚠️ WARNING`).
+
+---
+
 ## 📁 Estrutura do Projeto
 
 ```text
 Mini-Grafana-Caseiro-com-WebSockets/
 ├── backend/
 │   ├── __init__.py          # Inicialização do pacote backend
-│   ├── collector.py         # Coleta de hardware (psutil), processos e ping ICMP assíncrono
+│   ├── collector.py         # Coleta de hardware, interfaces, conexões TCP, processos e ICMP (Jitter/Perda)
 │   ├── database.py          # Camada SQLite (WAL), histórico, alertas e retenção de 24h
 │   ├── notifier.py          # Envio assíncrono de Embeds para Webhook do Discord via httpx
 │   └── main.py              # FastAPI, lifespan, Broadcast WebSocket, AlertEngine e API REST
-├── static/
-│   ├── index.html           # Estrutura semântica e acessível do dashboard
-│   ├── style.css            # Tema Dark (Grafana) + Alto Contraste, tabular-nums e responsividade
-│   └── app.js               # Cliente WebSocket, Chart.js com crosshair, modal e tema persistido
+├── frontend/
+│   ├── proxy.conf.json      # Proxy de desenvolvimento (/api e /ws -> localhost:8000)
+│   └── src/app/
+│       ├── core/
+│       │   ├── models/      # Interfaces TypeScript estritas (telemetry.models.ts)
+│       │   └── services/    # TelemetryService (Signals + WS) e ThemeService
+│       └── components/      # Standalone Components (OnPush): topbar (Tela Cheia), kpi-grid (6 cards),
+│                            # line-chart-panel, cores-chart-panel, network-interfaces-panel,
+│                            # connections-panel, processes-panel, alerts-panel e alerts-modal
+├── tui/
+│   └── monitor.py           # Dashboard de Rede no Terminal (TUI) com Rich + WebSockets
 ├── docs/
 │   └── .gitkeep             # Pasta para screenshots e documentação visual (docs/dashboard.png)
-├── Dockerfile               # Imagem Python 3.12-slim com iputils-ping para sondas ICMP
+├── Dockerfile               # Multi-stage build (node:22-alpine -> python:3.12-slim + iputils-ping)
 ├── docker-compose.yml       # Orquestração com volume SQLite persistente e cap_add NET_RAW
 ├── .dockerignore            # Exclusões do contexto de build Docker
 ├── .env.example             # Modelo de variáveis de ambiente (DISCORD_WEBHOOK_URL e DB_PATH)
-├── requirements.txt         # Dependências Python do projeto (inclui httpx)
+├── requirements.txt         # Dependências Python do projeto (inclui httpx e rich)
 ├── .gitignore               # Arquivos ignorados pelo Git (venv, __pycache__, telemetry.db*, .env)
 └── README.md                # Documentação do projeto
 ```

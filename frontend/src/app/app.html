@@ -1,0 +1,78 @@
+<app-topbar
+  [sysInfo]="telemetry.sysInfo()"
+  [uptimeSeconds]="telemetry.latestMetric()?.uptime ?? null"
+  [windowMinutes]="telemetry.windowMinutes()"
+  [isPaused]="telemetry.isPaused()"
+  [theme]="themeService.theme()"
+  [connectionStatus]="telemetry.connectionStatus()"
+  (windowChange)="onWindowChange($event)"
+  (pauseToggle)="telemetry.togglePause()"
+  (themeToggle)="themeService.toggleTheme()"
+  (openAlerts)="modalOpen.set(true)"
+  (exportCsv)="telemetry.exportCsv()"
+/>
+
+<main class="dashboard">
+  <app-kpi-grid
+    [metric]="telemetry.latestMetric()"
+    [thresholds]="telemetry.thresholds()"
+    [activeAlerts]="telemetry.activeAlerts()"
+  />
+
+  <section class="charts-grid" aria-label="Gráficos temporais de telemetria">
+    <app-line-chart-panel
+      title="CPU & Memória (%)"
+      ariaLabel="Gráfico de uso de CPU e Memória ao longo do tempo"
+      unit="%"
+      [yMax]="100"
+      [labels]="timeLabels()"
+      [series]="cpuRamSeries()"
+    />
+
+    <app-line-chart-panel
+      title="Tráfego de Rede (KB/s)"
+      ariaLabel="Gráfico de tráfego de rede RX e TX em KB/s"
+      unit=" KB/s"
+      [labels]="timeLabels()"
+      [series]="networkSeries()"
+    />
+
+    <app-line-chart-panel
+      title="Sonda de Latência ICMP (ms)"
+      ariaLabel="Gráfico de latência ICMP para 1.1.1.1 e 8.8.8.8 em milissegundos"
+      unit=" ms"
+      [labels]="timeLabels()"
+      [series]="pingSeries()"
+    />
+
+    <app-line-chart-panel
+      title="Disco I/O (MB/s)"
+      ariaLabel="Gráfico de leitura e escrita em disco em MB/s"
+      unit=" MB/s"
+      [labels]="timeLabels()"
+      [series]="diskIoSeries()"
+    />
+  </section>
+
+  <section class="noc-net-grid" aria-label="Interfaces de rede e conexões TCP/IP">
+    <app-network-interfaces-panel
+      [interfaces]="telemetry.latestMetric()?.network_interfaces ?? []"
+    />
+    <app-connections-panel
+      [summary]="telemetry.latestMetric()?.network_connections ?? null"
+    />
+  </section>
+
+  <section class="bottom-grid" aria-label="Detalhes de núcleos, processos e alertas">
+    <app-cores-chart-panel [cores]="telemetry.latestMetric()?.cpu_per_core ?? []" />
+    <app-processes-panel [processes]="telemetry.latestMetric()?.processes ?? []" />
+    <app-alerts-panel [alerts]="telemetry.liveAlerts()" />
+  </section>
+</main>
+
+<app-alerts-modal
+  [open]="modalOpen()"
+  [thresholds]="telemetry.thresholds()"
+  (closed)="modalOpen.set(false)"
+  (saved)="onThresholdsSaved($event)"
+/>
